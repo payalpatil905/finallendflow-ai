@@ -1,0 +1,24 @@
+/* ✅ Google Fonts */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
+
+/* ✅ Tailwind */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ✅ Global Styles */
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: #f9f9ff; /* matches surface */
+  color: #111c2c; /* matches on-surface */
+}
+
+/* ✅ Heading Font */
+.headline-font {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+/* ✅ Optional: smooth UI */
+* {
+  scroll-behavior: smooth;
+}

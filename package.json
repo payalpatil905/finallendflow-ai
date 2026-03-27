@@ -1,0 +1,13 @@
+{
+  "name": "lendflow-root",
+  "version": "1.0.0",
+  "description": "Root configuration for LendFlow bank project",
+  "scripts": {
+    "server": "npm run dev --prefix lendflow-backend",
+    "client": "npm run dev --prefix lendflow-frontend-react",
+    "dev": "concurrently \"npm run server\" \"npm run client\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
