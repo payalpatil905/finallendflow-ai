@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { loginCall, registerCall, getMe } from '../services/authService';
+import { loginCall, registerCall, getMe, getGoogleClientIdCall, googleLoginCall } from '../services/authService';
 import { persistAuth } from '../utils/auth';
 
 export default function Login({ setIsAuthenticated, initialIsRegister = false }) {
@@ -10,7 +10,110 @@ export default function Login({ setIsAuthenticated, initialIsRegister = false })
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleAvailable, setGoogleAvailable] = useState(true);
+  const googleButtonRef = useRef(null);
   const navigate = useNavigate();
+
+  const completeLogin = async (authResponse) => {
+    const token = authResponse?.token;
+    if (!token) throw new Error('No token received');
+
+    const user = await getMe(token);
+    persistAuth(token, user);
+    if (setIsAuthenticated) setIsAuthenticated(true);
+
+    const pendingAnalysis = localStorage.getItem('pendingAnalysis');
+    if (pendingAnalysis === 'true') {
+      localStorage.removeItem('pendingAnalysis');
+      navigate('/application');
+    } else {
+      navigate('/overview');
+    }
+  };
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadGoogleScript = () => {
+      return new Promise((resolve, reject) => {
+        if (window.google?.accounts?.id) {
+          resolve();
+          return;
+        }
+
+        const existingScript = document.getElementById('google-identity-script');
+        if (existingScript) {
+          existingScript.addEventListener('load', resolve, { once: true });
+          existingScript.addEventListener('error', reject, { once: true });
+          return;
+        }
+
+        const script = document.createElement('script');
+        script.id = 'google-identity-script';
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.defer = true;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+      });
+    };
+
+    const initGoogle = async () => {
+      try {
+        const clientId = await getGoogleClientIdCall();
+        await loadGoogleScript();
+
+        if (!mounted || !window.google?.accounts?.id || !googleButtonRef.current) {
+          return;
+        }
+
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: async (response) => {
+            if (!response?.credential) {
+              setError('Google login was cancelled. Please try again.');
+              return;
+            }
+
+            try {
+              setGoogleLoading(true);
+              setError('');
+              const authResponse = await googleLoginCall(response.credential);
+              await completeLogin(authResponse);
+            } catch (err) {
+              setError(err.message || 'Google login failed');
+            } finally {
+              setGoogleLoading(false);
+            }
+          }
+        });
+
+        googleButtonRef.current.innerHTML = '';
+        const containerWidth = googleButtonRef.current.clientWidth || 0;
+        const buttonWidth = containerWidth ? Math.min(containerWidth, 420) : 320;
+        window.google.accounts.id.renderButton(googleButtonRef.current, {
+          type: 'standard',
+          theme: 'outline',
+          text: 'signin_with',
+          shape: 'rectangular',
+          size: 'large',
+          width: buttonWidth
+        });
+
+        setGoogleAvailable(true);
+      } catch {
+        if (mounted) setGoogleAvailable(false);
+      }
+    };
+
+    initGoogle();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,20 +134,7 @@ export default function Login({ setIsAuthenticated, initialIsRegister = false })
         authResponse = await loginCall(email, password);
       }
 
-      const token = authResponse.token;
-      if (!token) throw new Error('No token received');
-
-      const user = await getMe(token);
-      persistAuth(token, user);
-      if (setIsAuthenticated) setIsAuthenticated(true);
-
-      const pendingAnalysis = localStorage.getItem('pendingAnalysis');
-      if (pendingAnalysis === 'true') {
-        localStorage.removeItem('pendingAnalysis');
-        navigate('/application');
-      } else {
-        navigate('/overview');
-      }
+      await completeLogin(authResponse);
     } catch (err) {
       setError(err.message || 'Authentication failed');
     } finally {
@@ -202,20 +292,29 @@ export default function Login({ setIsAuthenticated, initialIsRegister = false })
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <button type="button" className="flex items-center justify-center gap-3 py-3 border-none bg-surface-container text-on-surface font-semibold rounded-lg hover:bg-surface-variant transition-colors text-sm">
-                <svg className="w-5 h-5" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"></path>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"></path>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"></path>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"></path>
-                </svg>
-                Google
-              </button>
-              <button type="button" className="flex items-center justify-center gap-3 py-3 border-none bg-surface-container text-on-surface font-semibold rounded-lg hover:bg-surface-variant transition-colors text-sm">
-                <svg className="w-5 h-5" fill="#0077B5" viewBox="0 0 24 24">
-                  <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.32 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.79M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"></path>
-                </svg>
-                LinkedIn
+              <div className="min-h-[48px] w-full">
+                {googleAvailable ? (
+                  <div
+                    className={`w-full min-h-[48px] flex items-center justify-center ${googleLoading ? 'opacity-60 pointer-events-none' : ''}`}
+                  >
+                    <div ref={googleButtonRef} className="w-full flex items-center justify-center" />
+                  </div>
+                ) : (
+                  <button type="button" className="flex items-center justify-center gap-3 py-3 border-none bg-surface-container text-on-surface font-semibold rounded-lg text-sm w-full opacity-60 cursor-not-allowed" disabled>
+                    Google Unavailable
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="w-full min-h-[48px] flex items-center justify-center gap-3 rounded-lg bg-transparent text-on-surface font-semibold text-sm hover:bg-surface-container-lowest transition-colors"
+              >
+                <span className="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center">
+                  <svg className="w-5 h-5" fill="#0A66C2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.32 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.79M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"></path>
+                  </svg>
+                </span>
+                <span>LinkedIn</span>
               </button>
             </div>
 

@@ -30,6 +30,32 @@ export const registerCall = async (name, email, password) => {
   return data;
 };
 
+export const getGoogleClientIdCall = async () => {
+  const response = await fetch(`${API_BASE_URL}/api/auth/google/client-id`);
+  const data = await response.json();
+
+  if (!response.ok || !data.success || !data.clientId) {
+    throw new Error(data.error || 'Google login is unavailable');
+  }
+
+  return data.clientId;
+};
+
+export const googleLoginCall = async (credential) => {
+  const response = await fetch(`${API_BASE_URL}/api/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential })
+  });
+
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || 'Google login failed');
+  }
+
+  return data;
+};
+
 export const getMe = async (token) => {
   const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
     headers: { 
@@ -37,5 +63,9 @@ export const getMe = async (token) => {
     }
   });
   const data = await response.json();
-  return data.data; // user object
+  const user = data?.data;
+  return {
+    ...user,
+    id: user?.id || user?._id || null,
+  };
 };

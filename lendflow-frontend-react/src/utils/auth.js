@@ -20,7 +20,11 @@ export function clearAuth() {
 
 export function getStoredUser() {
   try {
-    return JSON.parse(localStorage.getItem('user') || '{}');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    return {
+      ...user,
+      id: user?.id || user?._id || null,
+    };
   } catch {
     return {};
   }

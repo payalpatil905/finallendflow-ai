@@ -11,6 +11,8 @@ import ReportsPage from './pages/Reportspage';
 import Layout from './components/Layout';
 import { AUTH_CHANGED_EVENT, isAuthenticated } from './utils/auth';
 
+import FinancialChatbotWidget from './components/FinancialChatbotWidget';
+
 function ProtectedRoute({ isAllowed, children }) {
   return isAllowed ? children : <Navigate to="/" replace />;
 }
@@ -31,6 +33,7 @@ export default function App() {
   }, []);
 
   return (
+    <>
     <BrowserRouter>
       <Routes>
         <Route path="/" element={authenticated ? <Navigate to="/home" replace /> : <LandingPage />} />
@@ -94,5 +97,7 @@ export default function App() {
         <Route path="*" element={<div className="p-6 text-xl">404 - Page Not Found</div>} />
       </Routes>
     </BrowserRouter>
+    <FinancialChatbotWidget />
+    </>
   );
 }

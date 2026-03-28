@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AUTH_CHANGED_EVENT, clearAuth, getStoredUser } from '../utils/auth';
+import { AUTH_CHANGED_EVENT, clearAuth, getStoredUser, isAuthenticated } from '../utils/auth';
 
 export default function TopBar() {
   const navigate = useNavigate();
@@ -33,7 +33,8 @@ export default function TopBar() {
     navigate('/overview');
   };
 
-  const isAuthenticatedUser = !!user?.id;
+  const isAuthenticatedUser = isAuthenticated();
+  const displayName = user?.name || user?.email?.split('@')?.[0] || 'User';
 
   return (
     <header className="flex justify-between items-center px-8 h-16 w-full sticky top-0 z-40 bg-surface/80 backdrop-blur-md border-b border-outline-variant/10">
@@ -67,8 +68,8 @@ export default function TopBar() {
               <>
                 <button type="button" className="flex items-center gap-3 cursor-pointer group" onClick={handleProfileClick}>
                   <div className="text-right hidden sm:block">
-                    <p className="text-xs font-bold text-on-surface leading-none group-hover:text-primary transition-colors">Hello, {user.name || 'User'}</p>
-                    <p className="text-[10px] text-secondary">Overview</p>
+                    <p className="text-xs font-bold text-on-surface leading-none group-hover:text-primary transition-colors">{displayName}</p>
+                    {/* <p className="text-[10px] text-secondary">Overview</p> */}
                   </div>
                   <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden border border-primary/20 group-hover:bg-primary/20 transition-all">
                     <span className="material-symbols-outlined text-primary text-sm">person</span>
