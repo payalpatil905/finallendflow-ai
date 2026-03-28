@@ -1,22 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { isAuthenticated } from '../utils/auth';
 
 export default function TopNavbar() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [notifications, setNotifications] = useState(1); // Example: number of notifications
-
-  const handleSearchChange = (e) => {
-    setSearchQuery(e.target.value);
-  };
-
-  const handleNotificationClick = () => {
-    setNotifications(0); // Mark as read
-    alert('You have clicked notifications. All notifications cleared.');
-  };
-
-  const handleSettingsClick = () => {
-    alert('Settings clicked.');
-  };
+  const [notifications, setNotifications] = useState(1);
+  const authenticated = isAuthenticated();
 
   return (
     <header className="fixed top-0 w-full z-40 bg-white shadow-sm font-plus-jakarta-sans text-sm font-medium">
@@ -29,7 +18,7 @@ export default function TopNavbar() {
               placeholder="Search analysis..."
               type="text"
               value={searchQuery}
-              onChange={handleSearchChange}
+              onChange={(event) => setSearchQuery(event.target.value)}
             />
           </div>
           <nav className="hidden md:flex items-center gap-6">
@@ -38,29 +27,26 @@ export default function TopNavbar() {
             <Link className="text-secondary hover:text-primary transition-colors" to="/application">Application</Link>
             <Link className="text-secondary hover:text-primary transition-colors" to="/simulator">Simulator</Link>
             <Link className="text-secondary hover:text-primary transition-colors" to="/reports">Reports</Link>
-
           </nav>
         </div>
         <div className="flex items-center gap-4">
           <button
             className="p-2 hover:bg-surface-container-low rounded-lg transition-all relative"
-            onClick={handleNotificationClick}
+            onClick={() => setNotifications(0)}
           >
             <span className="material-symbols-outlined text-secondary">notifications</span>
-            {notifications > 0 && (
+            {notifications > 0 ? (
               <span className="absolute top-2 right-2 w-2 h-2 bg-error rounded-full border-2 border-white"></span>
-            )}
+            ) : null}
           </button>
-          <button className="p-2 hover:bg-surface-container-low rounded-lg transition-all" onClick={handleSettingsClick}>
+          <button className="p-2 hover:bg-surface-container-low rounded-lg transition-all">
             <span className="material-symbols-outlined text-secondary">settings</span>
           </button>
-          <div className="h-8 w-8 rounded-full overflow-hidden border border-surface-container">
-            <img
-              alt="User Profile Avatar"
-              className="w-full h-full object-cover"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuDyDAREhIZ3WlvNy4Jzlj5uSmOvTh9KlzpOYppRbI8tEEQRSQO8q6A6c1A3bX5P0EyFzXVHw-iqoD9QKUzQ1QnydkEG6BmQjB7zTO_CEPvYP_d6_9E2kpEKTf68t8_5K3tq-2dcPVi1SCXrAPyoEE01kWIRjpm2P6oCorlL5yFfo4Ze_-iYIgERGuFQrO1hZyV7_EkaSr697Zu5AUwxLWICdKHENZhsycU7TuKl0mGLCTHNYIMT4n1zDqttKVhjPaC6G2KB-g1rTf76"
-            />
-          </div>
+          <Link to={authenticated ? '/overview' : '/login'} className="h-8 w-8 rounded-full overflow-hidden border border-surface-container hover:border-primary transition-all group">
+            <div className="w-full h-full bg-primary/10 flex items-center justify-center group-hover:bg-primary/20">
+              <span className="material-symbols-outlined text-primary text-sm">person</span>
+            </div>
+          </Link>
         </div>
       </div>
       <div className="bg-surface-container-low h-[1px] w-full absolute bottom-0"></div>

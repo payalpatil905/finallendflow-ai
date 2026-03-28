@@ -14,6 +14,19 @@ const LoanSchema = new mongoose.Schema(
       trim: true
     },
 
+    applicantEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: null
+    },
+
+    applicantPhone: {
+      type: String,
+      trim: true,
+      default: null
+    },
+
     amount: {
       type: Number,
       required: [true, 'Loan amount is required'],
@@ -30,6 +43,37 @@ const LoanSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: [0, 'Debt cannot be negative']
+    },
+
+    creditScore: {
+      type: Number,
+      min: 300,
+      max: 900,
+      default: null
+    },
+
+    employmentType: {
+      type: String,
+      trim: true,
+      default: null
+    },
+
+    employerName: {
+      type: String,
+      trim: true,
+      default: null
+    },
+
+    workExperience: {
+      type: Number,
+      min: 0,
+      default: null
+    },
+
+    loanTenure: {
+      type: Number,
+      min: 1,
+      default: null
     },
 
     purpose: {

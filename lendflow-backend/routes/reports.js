@@ -2,84 +2,112 @@ const express = require('express');
 const router = express.Router();
 const Loan = require('../models/loan');
 const { protect } = require('../middleware/auth');
+const { buildReportPayload, buildPdfBuffer } = require('../utils/reportUtils');
 
-// @route   GET /api/reports/:loanId
-// @desc    Get a full report for a specific loan
-router.get('/:loanId', protect, async (req, res) => {
+const canAccessLoan = (loan, user) => {
+  const ownerId = loan.user?._id ? loan.user._id.toString() : loan.user.toString();
+  return ownerId === user.id || user.role === 'admin';
+};
+
+router.get('/latest', protect, async (req, res) => {
   try {
-    const loan = await Loan.findById(req.params.loanId).populate('user', 'name email');
+    const filter = req.user.role === 'admin' ? {} : { user: req.user.id };
+    const latestLoan = await Loan.findOne(filter)
+      .populate('user', 'name email role')
+      .sort({ createdAt: -1 });
 
-    if (!loan) {
-      return res.status(404).json({ success: false, error: 'Loan not found' });
+    if (!latestLoan) {
+      return res.status(404).json({ success: false, error: 'No loan found' });
     }
 
-    // Check ownership
-    if (loan.user._id.toString() !== req.user.id && req.user.role !== 'admin') {
-      return res.status(403).json({ success: false, error: 'Not authorized' });
-    }
-
-    const dti = loan.monthlyIncome > 0
-      ? Math.round((loan.existingDebt / loan.monthlyIncome) * 1000) / 10
-      : 0;
-
-    const report = {
-      applicant: {
-        name: loan.applicantName,
-        email: loan.user.email
-      },
-      loan: {
-        id: loan._id,
-        amount: loan.amount,
-        purpose: loan.purpose,
-        status: loan.status,
-        appliedAt: loan.createdAt
-      },
-      financials: {
-        monthlyIncome: loan.monthlyIncome,
-        existingDebt: loan.existingDebt,
-        dtiRatio: dti
-      },
-      riskAssessment: {
-        riskScore: loan.riskScore,
-        approvalProbability: loan.approvalProbability,
-        aiDecision: loan.aiDecision || null
-      },
-      generatedAt: new Date().toISOString()
-    };
-
-    res.json({ success: true, data: report });
+    res.json({ success: true, data: buildReportPayload(latestLoan) });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
 });
 
-// @route   GET /api/reports
-// @desc    Get summary report of all loans
+router.get('/:loanId/pdf', protect, async (req, res) => {
+  try {
+    const loan = await Loan.findById(req.params.loanId).populate('user', 'name email role');
+
+    if (!loan) {
+      return res.status(404).json({ success: false, error: 'Loan not found' });
+    }
+
+    if (!canAccessLoan(loan, req.user)) {
+      return res.status(403).json({ success: false, error: 'Not authorized' });
+    }
+
+    const report = buildReportPayload(loan);
+    const pdfBuffer = buildPdfBuffer(report);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="lendflow-report-${loan._id}.pdf"`);
+    res.send(pdfBuffer);
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/:loanId', protect, async (req, res) => {
+  try {
+    const loan = await Loan.findById(req.params.loanId).populate('user', 'name email role');
+
+    if (!loan) {
+      return res.status(404).json({ success: false, error: 'Loan not found' });
+    }
+
+    if (!canAccessLoan(loan, req.user)) {
+      return res.status(403).json({ success: false, error: 'Not authorized' });
+    }
+
+    res.json({ success: true, data: buildReportPayload(loan) });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 router.get('/', protect, async (req, res) => {
   try {
     const filter = req.user.role === 'admin' ? {} : { user: req.user.id };
-    const loans = await Loan.find(filter).select('applicantName amount status riskScore approvalProbability createdAt');
+    const search = req.query.search?.trim();
 
-    const summary = {
-      totalApplications: loans.length,
-      byStatus: {
-        pending: loans.filter(l => l.status === 'pending').length,
-        approved: loans.filter(l => l.status === 'approved').length,
-        rejected: loans.filter(l => l.status === 'rejected').length,
-        conditional: loans.filter(l => l.status === 'conditional').length
+    if (search) {
+      filter.applicantName = { $regex: search, $options: 'i' };
+    }
+
+    const loans = await Loan.find(filter)
+      .select('applicantName applicantEmail amount monthlyIncome existingDebt creditScore purpose status riskScore approvalProbability riskLevel aiReason createdAt')
+      .sort({ createdAt: -1 });
+
+    res.json({
+      success: true,
+      data: {
+        totalApplications: loans.length,
+        byStatus: {
+          pending: loans.filter((loan) => loan.status === 'pending').length,
+          approved: loans.filter((loan) => loan.status === 'approved').length,
+          rejected: loans.filter((loan) => loan.status === 'rejected').length,
+          underReview: loans.filter((loan) => loan.status === 'under_review').length,
+        },
+        loans: loans.map((loan) => ({
+          id: loan._id,
+          applicant: loan.applicantName,
+          applicantEmail: loan.applicantEmail || null,
+          amount: loan.amount,
+          monthlyIncome: loan.monthlyIncome,
+          existingDebt: loan.existingDebt,
+          creditScore: loan.creditScore,
+          purpose: loan.purpose,
+          status: loan.status,
+          riskScore: loan.riskScore,
+          approvalProbability: loan.approvalProbability,
+          riskLevel: loan.riskLevel || 'unknown',
+          aiReason: loan.aiReason || null,
+          date: loan.createdAt,
+        })),
       },
-      loans: loans.map(l => ({
-        id: l._id,
-        applicant: l.applicantName,
-        amount: l.amount,
-        status: l.status,
-        riskScore: l.riskScore,
-        approvalProbability: l.approvalProbability,
-        date: l.createdAt
-      }))
-    };
-
-    res.json({ success: true, data: summary });
+    });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }

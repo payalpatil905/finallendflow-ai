@@ -1,16 +1,7 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 
-export default function Dashboard({ setIsAuthenticated }) {
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("isLoggedIn");
-    setIsAuthenticated(false);
-    navigate("/login");
-  };
-
+export default function Dashboard() {
   // Loan approval logic state
   const [loanData, setLoanData] = useState({
     creditScore: null,

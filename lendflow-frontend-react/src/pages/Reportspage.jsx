@@ -1,359 +1,354 @@
-/**
- * ReportsPage.jsx
- *
- * Monthly Credit & Risk Analysis report view.
- *
- * Sections (top-to-bottom, mirroring the original HTML):
- *  1. ReportHeader        — title, period badge, download button
- *  2. ExecutiveSummary    — AI narrative card (col-span-8)
- *  3. RiskScoreCard       — circular score ring (col-span-4)
- *  4. KPIRow              — three metric cards (col-span-12)
- *  5. RecommendationsCard — dark "strategic" panel (col-span-5)
- *  6. SpendingCard        — allocation breakdown (col-span-7)
- *  7. ReportFooter        — verification + model meta
- *
- * No external data-fetching; all values are hard-coded for this demo.
- * Swap in API calls or props as needed when integrating a backend.
- */
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { downloadLoanReportPdf, fetchLoanReport, fetchReportSummary } from '../services/reportService';
 
-import { useState, useEffect } from 'react';
+/**
+ * fmtMoney helper to format numbers as $1,234
+ */
+function fmtMoney(value) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(value || 0);
+}
 
 export default function ReportsPage() {
-  const [loan, setLoan] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [summary, setSummary] = useState(null);
+  const [selectedReport, setSelectedReport] = useState(null);
+  const [search, setSearch] = useState(searchParams.get('search') || '');
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState('');
+  const selectedLoanId = searchParams.get('loanId');
 
   useEffect(() => {
-    const fetchLatestLoan = async () => {
-      try {
-        const token = localStorage.getItem('token');
-        const API_BASE_URL = import.meta.env?.VITE_API_URL?.trim() || "http://localhost:5000";
-        const res = await fetch(`${API_BASE_URL}/api/loans`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (data.success && data.data && data.data.length > 0) {
-          setLoan(data.data[0]);
-        }
-      } catch (e) {
-        console.error("Error fetching report data", e);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchLatestLoan();
-  }, []);
+    void loadSummary(searchParams.get('search') || '');
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!summary?.loans?.length) return;
+    const targetLoanId = selectedLoanId || summary.loans[0].id;
+    void loadReport(targetLoanId);
+  }, [summary, selectedLoanId]);
+
+  async function loadSummary(searchValue) {
+    try {
+      setLoading(true);
+      setError('');
+      const token = localStorage.getItem('token');
+      const nextSummary = await fetchReportSummary(token, searchValue);
+      setSummary(nextSummary || { loans: [] });
+    } catch (loadError) {
+      setError(loadError.message || 'Unable to load reports');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadReport(loanId) {
+    try {
+      const token = localStorage.getItem('token');
+      const report = await fetchLoanReport(token, loanId);
+      setSelectedReport(report);
+    } catch (loadError) {
+      setError(loadError.message || 'Unable to load selected report');
+    }
+  }
+
+  const handleSearchSubmit = () => {
+    const next = new URLSearchParams(searchParams);
+    if (search.trim()) next.set('search', search.trim());
+    else next.delete('search');
+    next.delete('loanId');
+    setSearchParams(next);
+  };
+
+  const handleDownload = async () => {
+    if (!selectedReport) return;
+    try {
+      setDownloading(true);
+      const token = localStorage.getItem('token');
+      const blob = await downloadLoanReportPdf(token, selectedReport.loan.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `lendflow-report-${selectedReport.applicant.name.replace(/\s+/g, '-').toLowerCase()}.pdf`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (downloadError) {
+      setError(downloadError.message || 'Unable to download PDF');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   if (loading) {
-    return <div className="text-center py-20 text-xl font-bold text-secondary">Loading Your Live AI Risk Analysis...</div>;
-  }
-
-  if (!loan) {
-    return <div className="text-center py-20 text-xl font-bold text-secondary">No applications found to generate a report.</div>;
+    return <div className="py-20 text-center text-lg font-semibold text-slate-500 animate-pulse">Loading enterprise risk reports...</div>;
   }
 
   return (
-    <div className="px-12 pb-12 max-w-[1400px] mx-auto">
-      <ReportHeader />
-
-      <div className="grid grid-cols-12 gap-6">
-        <ExecutiveSummary loan={loan} />
-        <RiskScoreCard score={loan.riskScore} />
-        <KPIRow loan={loan} />
-        <RecommendationsCard />
-        <SpendingCard />
-      </div>
-
-      <ReportFooter />
-
-      {/* Support FAB */}
-      <button className="fixed bottom-8 right-8 w-16 h-16 bg-primary text-white rounded-full flex items-center justify-center shadow-2xl shadow-primary/40 hover:scale-110 active:scale-95 transition-all z-50">
-        <span className="material-symbols-outlined text-3xl">support_agent</span>
-      </button>
-    </div>
-  )
-}
-
-/* ─── ReportHeader ─────────────────────────────────────────────── */
-function ReportHeader() {
-  return (
-    <div className="flex justify-between items-end mb-12 pt-4">
-      <div>
-        <h2 className="font-headline text-4xl font-extrabold text-on-surface tracking-tight leading-tight">
-          Monthly Credit &amp; Risk Analysis
-        </h2>
-        <div className="flex items-center gap-3 mt-2 text-secondary font-medium text-sm">
-          <span className="material-symbols-outlined text-base">calendar_today</span>
-          <span>Statement Period: October 2023</span>
-          <span className="inline-block px-2 py-0.5 bg-secondary-container text-on-secondary-container text-[10px] rounded uppercase font-black">
-            Verified
-          </span>
-        </div>
-      </div>
-      <button className="bg-primary hover:opacity-90 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-3 shadow-lg shadow-primary/20 transition-all active:scale-95 text-sm">
-        <span className="material-symbols-outlined">download</span>
-        Download PDF Report
-      </button>
-    </div>
-  )
-}
-
-/* ─── ExecutiveSummary ─────────────────────────────────────────── */
-function ExecutiveSummary({ loan }) {
-  return (
-    <div className="col-span-8 bg-surface-container-lowest rounded-xl p-8 shadow-[0_24px_40px_rgba(17,28,44,0.04)] relative overflow-hidden group">
-      <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full -mr-20 -mt-20 blur-3xl group-hover:bg-primary/10 transition-colors" />
-      <div className="relative z-10">
-        <div className="flex items-center gap-2 mb-4 text-primary">
-          <span className="material-symbols-outlined">auto_awesome</span>
-          <h3 className="font-headline text-lg font-bold">Executive AI Narrative</h3>
-        </div>
-        <p className="text-on-surface-variant leading-relaxed text-lg max-w-2xl">
-          {loan.applicantName}, your financial profile has been processed through the LendFlow AI Engine. Your risk profile demonstrates a score of <span className="text-primary font-bold">{loan.riskScore}</span>. Your formal application status is currently marked as <span className="font-bold uppercase">{loan.status}</span>.
-        </p>
-        <div className="mt-6 flex gap-8">
-          <div>
-            <p className="text-[10px] uppercase tracking-widest text-slate-400 font-bold">Primary Insight</p>
-            <p className="text-on-surface font-semibold text-sm">Debt reduction path: On-Track</p>
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-widest text-slate-400 font-bold">Risk Sensitivity</p>
-            <p className="text-on-surface font-semibold text-sm">Market Volatility Low</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* ─── RiskScoreCard ────────────────────────────────────────────── */
-function RiskScoreCard({ score = 78 }) {
-  const circumference = 440  // 2π×70 ≈ 440
-  const offset = circumference * (1 - score / 100)
-
-  return (
-    <div className="col-span-4 bg-primary text-white rounded-xl p-8 shadow-xl flex flex-col items-center justify-center text-center">
-      <p className="text-white/70 text-sm font-medium mb-2">LendFlow AI Risk Score</p>
-
-      <div className="relative flex items-center justify-center">
-        <svg className="w-40 h-40 -rotate-90">
-          <circle cx="80" cy="80" r="70" fill="transparent" stroke="#008254" strokeWidth="8" />
-          <circle
-            cx="80" cy="80" r="70" fill="transparent"
-            stroke="white" strokeWidth="12" strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-headline text-5xl font-extrabold tracking-tighter">{score}</span>
-          <span className="text-xs font-bold opacity-60 uppercase tracking-widest">Out of 100</span>
-        </div>
-      </div>
-
-      <div className="mt-6 bg-white/10 px-4 py-2 rounded-full flex items-center gap-2 backdrop-blur-sm">
-        <span className="material-symbols-outlined text-green-300 text-sm">trending_up</span>
-        <span className="text-xs font-bold">+4.2 points from last month</span>
-      </div>
-    </div>
-  )
-}
-
-/* ─── KPIRow ───────────────────────────────────────────────────── */
-function KPIRow({ loan }) {
-  const dti = loan.monthlyIncome > 0 ? ((loan.existingDebt / loan.monthlyIncome) * 100).toFixed(1) : 0;
-  return (
-    <div className="col-span-12 grid grid-cols-3 gap-6">
-      {/* DTI */}
-      <div className="bg-surface-container-lowest rounded-xl p-6 shadow-sm border border-transparent hover:border-primary/10 transition-colors">
-        <div className="flex justify-between items-start mb-4">
-          <p className="text-slate-500 font-bold text-xs uppercase tracking-widest">Debt-to-Income</p>
-          <span className={`px-2 py-1 text-[10px] font-black rounded-lg uppercase ${dti < 36 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-            {dti < 36 ? 'Healthy' : 'High Risk'}
-          </span>
-        </div>
-        <p className="text-3xl font-headline font-extrabold text-on-surface">{dti}%</p>
-        <div className="mt-4 h-1.5 w-full bg-surface-container rounded-full overflow-hidden">
-          <div className="h-full bg-primary rounded-full" style={{ width: '22.4%' }} />
-        </div>
-        <p className="mt-3 text-[11px] text-slate-400">
-          Target Benchmark: <span className="text-on-surface font-semibold">30% Max</span>
-        </p>
-      </div>
-
-      {/* Savings Rate */}
-      <div className="bg-surface-container-lowest rounded-xl p-6 shadow-sm">
-        <div className="flex justify-between items-start mb-4">
-          <p className="text-slate-500 font-bold text-xs uppercase tracking-widest">Monthly Savings Rate</p>
-          <span className="px-2 py-1 bg-blue-50 text-blue-700 text-[10px] font-black rounded-lg uppercase">Stable</span>
-        </div>
-        <p className="text-3xl font-headline font-extrabold text-on-surface">18.5%</p>
-        <div className="mt-4 flex items-end gap-1 h-8">
-          {[40, 60, 55, 70, 85].map((h, i) => (
-            <div
-              key={i}
-              className={`w-full rounded-sm ${i === 4 ? 'bg-secondary' : 'bg-secondary/10'}`}
-              style={{ height: `${h}%` }}
-            />
-          ))}
-        </div>
-        <p className="mt-3 text-[11px] text-slate-400">
-          Average last 6 months: <span className="text-on-surface font-semibold">17.2%</span>
-        </p>
-      </div>
-
-      {/* Spending Consistency */}
-      <div className="bg-surface-container-lowest rounded-xl p-6 shadow-sm">
-        <div className="flex justify-between items-start mb-4">
-          <p className="text-slate-500 font-bold text-xs uppercase tracking-widest">Spending Consistency</p>
-          <span className="px-2 py-1 bg-primary-container text-white text-[10px] font-black rounded-lg uppercase">Excellent</span>
-        </div>
-        <p className="text-3xl font-headline font-extrabold text-on-surface">94/100</p>
-        <div className="mt-4 flex items-center gap-1">
-          <span className="material-symbols-outlined text-primary text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>
-            check_circle
-          </span>
-          <p className="text-[11px] text-slate-500">Low deviation from routine spending patterns</p>
-        </div>
-        <p className="mt-3 text-[11px] text-slate-400">
-          Risk Factor: <span className="text-green-600 font-bold">Minimal</span>
-        </p>
-      </div>
-    </div>
-  )
-}
-
-/* ─── RecommendationsCard ──────────────────────────────────────── */
-const RECOMMENDATIONS = [
-  {
-    active: true,
-    title: 'Consolidate high-interest debt',
-    desc: 'Moving your $4,200 balance from Card X to a 0% APR plan would save you $124/mo in interest.',
-  },
-  {
-    active: true,
-    title: 'Increase emergency fund by 5%',
-    desc: 'Current liquidity covers 4.2 months. A 5% boost reaches the "Fortress" 6-month tier.',
-  },
-  {
-    active: false,
-    title: 'Diversify Fixed-Income Assets',
-    desc: 'Allocating toward high-yield bonds as interest rates stabilize.',
-  },
-]
-
-function RecommendationsCard() {
-  return (
-    <div className="col-span-5 bg-inverse-surface text-white rounded-xl p-8">
-      <div className="flex items-center gap-3 mb-8">
-        <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center">
-          <span className="material-symbols-outlined text-white">lightbulb</span>
-        </div>
-        <h3 className="font-headline text-lg font-bold">Strategic Recommendations</h3>
-      </div>
-
-      <ul className="space-y-6">
-        {RECOMMENDATIONS.map((r, i) => (
-          <li key={i} className={`flex items-start gap-4 ${r.active ? '' : 'opacity-60'}`}>
-            <span
-              className={`mt-1 flex-shrink-0 w-2 h-2 rounded-full ${
-                r.active ? 'bg-primary-fixed shadow-[0_0_8px_#90f7bf]' : 'bg-slate-500'
-              }`}
-            />
-            <div>
-              <p className="font-bold text-sm leading-tight mb-1">{r.title}</p>
-              <p className="text-xs text-slate-400">{r.desc}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      <button className="mt-10 w-full py-4 border border-white/20 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-colors">
-        Explore Advisory Dashboard
-      </button>
-    </div>
-  )
-}
-
-/* ─── SpendingCard ─────────────────────────────────────────────── */
-const SPENDING = [
-  { color: 'bg-primary',             label: 'Housing & Fixed',  amount: '$3,500', pct: '42%' },
-  { color: 'bg-secondary',           label: 'Investments',      amount: '$1,800', pct: '21%' },
-  { color: 'bg-primary-fixed-dim',   label: 'Discretionary',   amount: '$1,420', pct: '17%' },
-  { color: 'bg-surface-container-high', label: 'Others',        amount: '$1,700', pct: '20%' },
-]
-
-function SpendingCard() {
-  return (
-    <div className="col-span-7 bg-surface-container-lowest rounded-xl p-8 shadow-sm">
-      <div className="flex justify-between items-center mb-8">
-        <h3 className="font-headline text-lg font-bold">Spending Allocation</h3>
-        <select className="bg-surface-container border-none text-[10px] font-bold uppercase rounded-lg px-3 py-1 outline-none">
-          <option>Top Categories</option>
-          <option>Detailed View</option>
-        </select>
-      </div>
-
-      <div className="flex items-center gap-12">
-        {/* Simulated donut */}
-        <div className="relative w-48 h-48 flex items-center justify-center flex-shrink-0">
-          <div className="absolute inset-0 rounded-full border-[18px] border-surface-container" />
-          <div className="absolute inset-0 rounded-full border-[18px] border-primary border-t-transparent border-r-transparent transform rotate-45" />
-          <div className="absolute inset-0 rounded-full border-[18px] border-secondary border-b-transparent border-l-transparent transform -rotate-12" />
-          <div className="flex flex-col items-center">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Total</p>
-            <p className="text-xl font-headline font-extrabold">$8,420</p>
-          </div>
-        </div>
-
-        <div className="flex-1 space-y-4">
-          {SPENDING.map(s => (
-            <div key={s.label} className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`w-3 h-3 rounded-full ${s.color}`} />
-                <p className="text-sm font-medium">{s.label}</p>
+    <div className="space-y-8 animate-in fade-in duration-700 max-w-7xl mx-auto">
+      {/* Hero Search Section */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-4 space-y-6">
+          <div className="bg-surface-container-lowest p-6 rounded-[28px] shadow-sm space-y-4 border border-outline-variant/10">
+            <h2 className="text-xl font-bold text-on-surface font-headline">Application reports</h2>
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Applicant name</label>
+                <input 
+                  className="w-full px-4 py-3 bg-surface-container-low border-none rounded-2xl focus:ring-2 focus:ring-primary/20 transition-all font-medium text-sm" 
+                  type="text" 
+                  placeholder="Seach by name..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSearchSubmit()}
+                />
               </div>
-              <p className="text-sm font-bold">
-                {s.amount}{' '}
-                <span className="text-[10px] font-medium text-slate-400 ml-2">{s.pct}</span>
-              </p>
+              <button 
+                onClick={handleSearchSubmit}
+                className="w-full bg-primary text-on-primary font-bold py-3.5 rounded-2xl hover:bg-slate-800 transition-all flex items-center justify-center gap-2 transform active:scale-95 shadow-lg"
+              >
+                <span className="material-symbols-outlined text-sm">search</span>
+                Find Reports
+              </button>
             </div>
-          ))}
+          </div>
+
+          {/* Recent Results List */}
+          <div className="space-y-4">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-2">Recent Results</p>
+            <div className="space-y-3">
+              {summary?.loans?.map((loan) => (
+                <button
+                  key={loan.id}
+                  onClick={() => setSearchParams((curr) => {
+                    const next = new URLSearchParams(curr);
+                    next.set('loanId', loan.id);
+                    return next;
+                  })}
+                  className={`w-full p-4 rounded-2xl flex justify-between items-center transition-all duration-200 border transform active:scale-[0.98] ${
+                    selectedReport?.loan.id === loan.id 
+                    ? 'bg-primary border-primary shadow-lg shadow-primary/20 text-white' 
+                    : 'bg-white border-outline-variant/10 hover:border-primary/30 text-slate-900 group shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
+                      selectedReport?.loan.id === loan.id ? 'bg-white/20' : 'bg-slate-100 text-slate-400 group-hover:bg-primary/5 group-hover:text-primary transition-colors'
+                    }`}>
+                      {loan.applicant.split(' ').map(n => n[0]).join('').toUpperCase()}
+                    </div>
+                    <div className="text-left">
+                      <p className="font-bold">{loan.applicant}</p>
+                      <p className={`text-[10px] uppercase font-bold tracking-tight ${selectedReport?.loan.id === loan.id ? 'opacity-80' : 'text-slate-400'}`}>Ref: LF-{loan.id.slice(-4).toUpperCase()}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-black text-lg">{fmtMoney(loan.amount)}</p>
+                    <span className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${
+                      selectedReport?.loan.id === loan.id ? 'bg-white/20' : 'bg-slate-100 text-slate-500'
+                    }`}>Risk {loan.riskScore || 'N/A'}</span>
+                  </div>
+                </button>
+              ))}
+              {!summary?.loans?.length && <div className="p-6 text-center text-slate-400 text-sm italic">No reports found matching your criteria.</div>}
+            </div>
+          </div>
         </div>
+
+        {/* Main Report Content */}
+        <div className="lg:col-span-8 space-y-8 min-h-[600px]">
+          {error && <div className="p-4 bg-error-container text-on-error-container rounded-2xl font-bold flex items-center gap-3 animate-bounce">
+            <span className="material-symbols-outlined">error</span> {error}
+          </div>}
+
+          {selectedReport ? (
+            <div className="space-y-8 animate-in slide-in-from-right-8 duration-500">
+              {/* Report Header */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-2">
+                <div>
+                  <span className="inline-block px-3 py-1 bg-emerald-100 text-emerald-800 text-[10px] font-black rounded-full mb-4 tracking-tighter uppercase">Verified Application</span>
+                  <h1 className="text-5xl font-black text-on-surface font-headline leading-none">{selectedReport.applicant.name}</h1>
+                  <p className="text-slate-500 font-medium mt-3">
+                    Application ID: <span className="text-slate-900 font-bold">#LF-{selectedReport.loan.id.slice(-8).toUpperCase()}</span> • 
+                    <span className="ml-2">Last updated 2 mins ago</span>
+                  </p>
+                </div>
+                <button 
+                  onClick={handleDownload}
+                  disabled={downloading}
+                  className="flex items-center gap-3 px-8 py-4 bg-secondary-container text-on-secondary-container font-black rounded-full hover:bg-secondary-container/90 transition-all active:scale-95 shadow-lg shadow-blue-500/10 disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined">{downloading ? 'sync' : 'download'}</span>
+                  {downloading ? 'Generating PDF...' : 'Download PDF Report'}
+                </button>
+              </div>
+
+              {/* Primary KPIs Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <KPICard label="Risk Score" value={selectedReport.metrics.riskScore} subValue={selectedReport.metrics.riskScore > 75 ? 'Optimal' : 'Needs Review'} color="primary" />
+                <KPICard label="Confidence" value={`${selectedReport.metrics.confidence}%`} subValue="High Integrity" color="secondary" />
+                <div className="bg-primary p-8 rounded-3xl shadow-xl flex flex-col items-center justify-center text-center text-white relative overflow-hidden group">
+                  <p className="text-[10px] font-bold opacity-70 uppercase tracking-widest mb-3">Final Decision</p>
+                  <span className="text-3xl font-black font-headline tracking-tight relative z-10">{selectedReport.decision.result.toUpperCase()}</span>
+                  <span className="material-symbols-outlined text-white/20 mt-3 text-4xl fill-1 group-hover:scale-110 transition-transform relative z-10">verified</span>
+                  <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent pointer-events-none"></div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Chart Analysis */}
+                <div className="bg-surface-container-lowest p-8 rounded-[32px] shadow-sm space-y-8 border border-outline-variant/10">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-black text-slate-800 font-headline">Risk Profile Analysis</h3>
+                    <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center">
+                      <span className="material-symbols-outlined text-slate-300">bar_chart</span>
+                    </div>
+                  </div>
+                  <div className="space-y-8">
+                    <ProgressBar label="Risk Score Performance" value={selectedReport.metrics.riskScore} color="bg-primary" />
+                    <ProgressBar label="Confidence Rating" value={selectedReport.metrics.confidence} color="bg-secondary" />
+                    <ProgressBar label="Debt-to-Income (Inv)" value={Math.max(0, 100 - selectedReport.metrics.dtiRatio)} color="bg-amber-500" />
+                  </div>
+                </div>
+
+                {/* Recommendations Card */}
+                <div className="bg-white p-8 rounded-[32px] shadow-sm border border-outline-variant/10 relative overflow-hidden group">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-50 rounded-bl-full -mr-16 -mt-16 group-hover:scale-110 transition-transform duration-700"></div>
+                  <h3 className="text-xl font-black text-slate-800 font-headline mb-6 relative z-10">AI Recommendations</h3>
+                  <div className="space-y-4 relative z-10">
+                    {selectedReport.decision.recommendations.map((rec, idx) => (
+                      <div key={idx} className="flex items-start gap-3">
+                        <div className="mt-1 w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                          <span className="material-symbols-outlined text-[16px] font-bold">check</span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-700 leading-tight">{rec}</p>
+                      </div>
+                    ))}
+                    <div className="pt-6 mt-6 border-t border-slate-100">
+                      <div className="p-4 bg-slate-50 rounded-2xl">
+                         <p className="text-xs text-slate-500 italic leading-relaxed">"{selectedReport.decision.aiReason}"</p>
+                      </div>
+                      <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-4">Auto-generated by Risk Engine v4.2.0</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Application Values */}
+              <div className="bg-surface-container-low p-8 rounded-[32px] border border-white/50 shadow-inner">
+                <h3 className="text-xl font-black text-slate-800 font-headline mb-8">Snapshot Application Values</h3>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
+                  <DataUnit label="Loan Amount" value={fmtMoney(selectedReport.loan.amount)} />
+                  <DataUnit label="Monthly Income" value={fmtMoney(selectedReport.metrics.monthlyIncome)} />
+                  <DataUnit label="Existing Debt" value={fmtMoney(selectedReport.metrics.existingDebt)} />
+                  <DataUnit label="Credit Score" value={selectedReport.metrics.creditScore || 'N/A'} />
+                </div>
+              </div>
+
+              {/* Decision Path */}
+              <div className="space-y-6">
+                <div className="flex items-center justify-between px-2">
+                  <h3 className="text-xl font-black text-slate-800 font-headline uppercase tracking-tight">Logical Decision Path</h3>
+                  <span className="text-[10px] font-bold text-slate-400 tracking-widest bg-white px-3 py-1 rounded-full border border-slate-100">AI-DRIVEN ENGINE</span>
+                </div>
+                <div className="space-y-3">
+                  {selectedReport.decision.path.map((step, idx) => (
+                    <div key={idx} className="bg-white p-5 rounded-2xl flex items-center justify-between border border-outline-variant/10 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all group">
+                      <div className="flex items-center gap-4">
+                        <span className="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center text-[10px] font-black text-slate-400 group-hover:bg-primary/5 group-hover:text-primary transition-colors">0{idx + 1}</span>
+                        <p className="font-bold text-slate-700">{step.rule}</p>
+                      </div>
+                      <span className={`px-4 py-1.5 rounded-lg text-xs font-black tracking-widest uppercase ${
+                        step.result === 'YES' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-50 text-red-600'
+                      }`}>
+                        {step.result}
+                      </span>
+                    </div>
+                  ))}
+                  
+                  {/* Result Final Summary Card */}
+                  <div className="bg-on-surface text-white p-6 rounded-3xl shadow-xl flex items-center justify-between mt-10 relative overflow-hidden">
+                    <div className="flex items-center gap-5 relative z-10">
+                      <div className="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center backdrop-blur-md">
+                        <span className="material-symbols-outlined text-3xl">terminal</span>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold opacity-60 uppercase tracking-widest mb-1">Final Outcome Verification</p>
+                        <p className="text-2xl font-black font-headline">SYSTEM STATE: {selectedReport.decision.result.toUpperCase()}</p>
+                      </div>
+                    </div>
+                    <div className="text-right relative z-10">
+                      <p className="text-[10px] font-bold opacity-60 uppercase tracking-widest mb-1">Confidence Score</p>
+                      <p className="text-3xl font-black font-headline text-emerald-400">{selectedReport.metrics.confidence}%</p>
+                    </div>
+                    <div className="absolute top-0 right-0 w-64 h-64 bg-primary/20 rounded-full -mr-32 -mt-32 blur-3xl pointer-events-none"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="h-full min-h-[500px] flex flex-col items-center justify-center text-center p-12 bg-white rounded-[40px] border border-dashed border-slate-200">
+               <div className="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center mb-6">
+                 <span className="material-symbols-outlined text-4xl text-slate-300">analytics</span>
+               </div>
+               <h3 className="text-2xl font-black text-slate-800 font-headline mb-2">No Report Selected</h3>
+               <p className="text-slate-500 max-w-sm">Select an applicant from the sidebar list to view their comprehensive risk analysis and AI decision path.</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Sticky Floating Action */}
+      <div className="fixed bottom-8 right-8 z-50">
+        <button className="bg-slate-900 text-white pl-6 pr-8 py-4 rounded-full shadow-2xl flex items-center gap-4 hover:scale-110 active:scale-95 transition-all group">
+          <span className="material-symbols-outlined fill-1 group-hover:animate-pulse">bolt</span>
+          <span className="font-bold text-sm tracking-tight uppercase">Next Simulation</span>
+        </button>
       </div>
     </div>
-  )
+  );
 }
 
-/* ─── ReportFooter ─────────────────────────────────────────────── */
-function ReportFooter() {
-  return (
-    <footer className="mt-12 pt-8 border-t border-slate-200/60 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-      <div className="flex items-center gap-4">
-        <div className="w-12 h-12 bg-surface-container-high rounded-full flex items-center justify-center text-primary">
-          <span className="material-symbols-outlined">verified_user</span>
-        </div>
-        <div>
-          <p className="text-xs font-bold text-on-surface">Data Integrity Confirmed</p>
-          <p className="text-[10px] text-slate-500">
-            Sourced from 3 Tier-1 credit bureaus and 12 linked financial institutions.
-          </p>
-        </div>
-      </div>
+function KPICard({ label, value, subValue, color }) {
+  const accentClass = color === 'primary' ? 'border-primary' : 'border-secondary';
+  const textClass = color === 'primary' ? 'text-primary' : 'text-secondary';
+  const subTextClass = color === 'primary' ? 'text-emerald-600' : 'text-blue-600';
 
-      <div className="flex items-center gap-8">
-        <div className="text-right">
-          <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest">Model Version</p>
-          <p className="text-xs font-bold text-on-surface">LendFlow v4.2 Risk Engine</p>
-        </div>
-        <div className="text-right">
-          <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest">Last Computation</p>
-          <p className="text-xs font-bold text-on-surface">Oct 31, 23:59 GMT</p>
-        </div>
-        <div className="h-8 w-px bg-slate-200" />
-        <div className="w-10 h-10 rounded-full bg-surface-container-high flex items-center justify-center opacity-40 hover:opacity-100 transition-all">
-          <span className="material-symbols-outlined text-primary">workspace_premium</span>
-        </div>
+  return (
+    <div className={`bg-white p-8 rounded-[32px] border-l-[6px] ${accentClass} shadow-sm flex flex-col items-center justify-center text-center transition-transform hover:scale-105 duration-300`}>
+      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">{label}</p>
+      <span className={`text-6xl font-black font-headline ${textClass}`}>{value}</span>
+      <p className={`text-[11px] font-bold mt-3 uppercase tracking-wider ${subTextClass}`}>{subValue}</p>
+    </div>
+  );
+}
+
+function ProgressBar({ label, value, color }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-end">
+        <p className="text-xs font-bold text-slate-600 uppercase tracking-widest">{label}</p>
+        <p className="text-lg font-black text-slate-900">{value}%</p>
       </div>
-    </footer>
-  )
+      <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden shadow-inner">
+        <div 
+          className={`h-full rounded-full transition-all duration-1000 ease-out ${color} shadow-[0_0_12px_rgba(0,0,0,0.1)]`} 
+          style={{ width: `${value}%` }} 
+        />
+      </div>
+    </div>
+  );
+}
+
+function DataUnit({ label, value }) {
+  return (
+    <div className="space-y-1 group">
+      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest group-hover:text-primary transition-colors">{label}</p>
+      <p className="text-2xl font-black text-slate-900 font-headline group-hover:text-primary-container transition-colors tracking-tight">{value}</p>
+    </div>
+  );
 }

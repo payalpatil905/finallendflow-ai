@@ -1,14 +1,13 @@
 // ApplicationNavbar.jsx - Left sidebar navigation component
 import { Link, useNavigate } from 'react-router-dom';
+import { clearAuth } from '../utils/auth';
 
 export default function ApplicationNavbar() {
   const navigate = useNavigate();
 
   const handleSignOut = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    localStorage.setItem('isLoggedIn', 'false');
-    window.location.href = '/login';
+    clearAuth();
+    navigate('/login', { replace: true });
   };
   return (
     <aside className="fixed left-0 top-0 h-screen w-64 bg-surface-container-lowest flex flex-col p-4 z-50 shadow-[24px_0_40px_rgba(17,28,44,0.04)]">

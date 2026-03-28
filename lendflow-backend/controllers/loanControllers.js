@@ -32,7 +32,20 @@ const calculateRisk = (monthlyIncome, existingDebt, amount) => {
 // @access Private
 exports.applyLoan = async (req, res) => {
   try {
-    const { applicantName, amount, monthlyIncome, existingDebt, purpose } = req.body;
+    const {
+      applicantName,
+      applicantEmail,
+      applicantPhone,
+      amount,
+      monthlyIncome,
+      existingDebt,
+      purpose,
+      creditScore,
+      employmentType,
+      employerName,
+      workExperience,
+      loanTenure
+    } = req.body;
 
     const riskResult = calculateRisk(
       Number(monthlyIncome),
@@ -43,10 +56,17 @@ exports.applyLoan = async (req, res) => {
     const loan = await Loan.create({
       user: req.user.id,
       applicantName,
+      applicantEmail: applicantEmail || null,
+      applicantPhone: applicantPhone || null,
       amount,
       monthlyIncome,
       existingDebt: existingDebt || 0,
       purpose,
+      creditScore: creditScore ? Number(creditScore) : null,
+      employmentType: employmentType || null,
+      employerName: employerName || null,
+      workExperience: workExperience !== undefined && workExperience !== '' ? Number(workExperience) : null,
+      loanTenure: loanTenure !== undefined && loanTenure !== '' ? Number(loanTenure) : null,
       ...riskResult
     });
 

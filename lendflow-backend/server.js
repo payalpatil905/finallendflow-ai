@@ -19,6 +19,7 @@ const notificationRoutes = require('./routes/notifications');
 const auditRoutes        = require('./routes/audit');
 const userRoutes         = require('./routes/users');
 const financeRoutes      = require('./routes/finances');
+const simulatorRoutes    = require('./routes/simulator');
 app.use(cors());
 app.use(express.json());
 app.use(logger);
@@ -32,6 +33,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/audit',         auditRoutes);
 app.use('/api/users',         userRoutes);
 app.use('/api/finances',      financeRoutes);
+app.use('/api/simulator',     simulatorRoutes);
 
 app.use(errorHandler);
 

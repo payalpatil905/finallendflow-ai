@@ -59,6 +59,7 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { clearAuth } from '../utils/auth';
 
 export default function SideBar() {
   const [activeItem, setActiveItem] = useState('Overview');
@@ -78,10 +79,8 @@ export default function SideBar() {
   };
 
   const handleSignOut = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    localStorage.setItem('isLoggedIn', 'false');
-    window.location.href = '/login'; // Force a full reload to clear state
+    clearAuth();
+    navigate('/', { replace: true });
   };
 
   return (

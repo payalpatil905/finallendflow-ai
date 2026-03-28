@@ -1,32 +1,44 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/user');
 
-const protect = (req, res, next) => {
+const protect = async (req, res, next) => {
   const header = req.headers.authorization;
-
-  console.log("HEADER:", header); // 👈 debug
 
   if (!header) {
     return res.status(401).json({
       success: false,
-      error: "Not authorized - no token provided"
+      error: 'Not authorized - no token provided',
     });
   }
 
   try {
-    // 🔥 FIX: properly extract token
-    const token = header.startsWith("Bearer ")
-      ? header.split(" ")[1]
+    const token = header.startsWith('Bearer ')
+      ? header.split(' ')[1]
       : header;
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select('name email role');
 
-    req.user = decoded;
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        error: 'User not found for token',
+      });
+    }
+
+    req.user = {
+      id: user._id.toString(),
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    };
 
     next();
-  } catch (err) {
+  } catch (error) {
     return res.status(401).json({
       success: false,
-      error: "Invalid token"
+      error: 'Invalid token',
     });
   }
 };
@@ -36,7 +48,7 @@ const authorize = (...roles) => {
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({
         success: false,
-        error: `Role '${req.user.role}' is not authorized to access this route`
+        error: `Role '${req.user.role}' is not authorized to access this route`,
       });
     }
     next();

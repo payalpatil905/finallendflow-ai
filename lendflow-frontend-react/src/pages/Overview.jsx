@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { useLoan } from '../context/LoanContext';
+import { useLoan } from '../context/useLoan';
+import { formatCurrencyINR } from '../utils/currency';
 
 export default function Overview() {
   const { result, startAnalysis } = useLoan();
@@ -133,11 +134,11 @@ export default function Overview() {
                       </div>
                       <div>
                         <p className="text-sm text-secondary">Annual Income</p>
-                        <p className="text-lg font-semibold">${Number(result.formData.income).toLocaleString()}</p>
+                        <p className="text-lg font-semibold">{formatCurrencyINR(result.formData.income)}</p>
                       </div>
                       <div>
                         <p className="text-sm text-secondary">Requested Loan Amount</p>
-                        <p className="text-lg font-semibold">${Number(result.formData.loanAmount).toLocaleString()}</p>
+                        <p className="text-lg font-semibold">{formatCurrencyINR(result.formData.loanAmount)}</p>
                       </div>
                     </div>
                   </div>

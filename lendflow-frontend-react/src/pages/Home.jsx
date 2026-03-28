@@ -1,27 +1,24 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useLoan } from '../context/LoanContext';
+import { useLoan } from '../context/useLoan';
 import SideBar from '../components/SideBar';
 import TopNavbar from '../components/TopNavbar';
 import Hero from '../components/Hero';
 import Features from '../components/Features';
 import TrustedBy from '../components/TrustedBy';
 import Footer from '../components/Footer';
+import { isAuthenticated } from '../utils/auth';
 
 export default function Home() {
   const navigate = useNavigate();
   const { startAnalysis } = useLoan();
 
   const handleNewAnalysis = () => {
-    // Check if user is authenticated
-    const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
-    if (!isLoggedIn) {
-      // Store that user wants to start analysis after login
+    if (!isAuthenticated()) {
       localStorage.setItem('pendingAnalysis', 'true');
       navigate('/login');
       return;
     }
 
-    // User is authenticated, start analysis and navigate
     startAnalysis();
     navigate('/application');
   };
@@ -59,5 +56,3 @@ export default function Home() {
     </div>
   );
 }
-
-

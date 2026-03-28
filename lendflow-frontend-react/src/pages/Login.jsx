@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loginCall, registerCall, getMe } from '../services/authService';
+import { persistAuth } from '../utils/auth';
 
 export default function Login({ setIsAuthenticated, initialIsRegister = false }) {
   const [isRegister, setIsRegister] = useState(initialIsRegister);
@@ -33,11 +34,8 @@ export default function Login({ setIsAuthenticated, initialIsRegister = false })
       const token = authResponse.token;
       if (!token) throw new Error('No token received');
 
-      localStorage.setItem('token', token);
       const user = await getMe(token);
-      localStorage.setItem('user', JSON.stringify(user));
-      
-      localStorage.setItem('isLoggedIn', 'true');
+      persistAuth(token, user);
       if (setIsAuthenticated) setIsAuthenticated(true);
 
       const pendingAnalysis = localStorage.getItem('pendingAnalysis');
@@ -45,7 +43,7 @@ export default function Login({ setIsAuthenticated, initialIsRegister = false })
         localStorage.removeItem('pendingAnalysis');
         navigate('/application');
       } else {
-        navigate('/dashboard');
+        navigate('/overview');
       }
     } catch (err) {
       setError(err.message || 'Authentication failed');
@@ -117,7 +115,7 @@ export default function Login({ setIsAuthenticated, initialIsRegister = false })
                 {isRegister ? 'Join LendFlow AI' : 'Welcome Back'}
               </h2>
               <p className="text-secondary text-sm">
-                {isRegister ? 'Create a secure account to begin your smart financial journey.' : 'Enter your credentials to access your dashboard.'}
+                {isRegister ? 'Create a secure account to begin your smart financial journey.' : 'Enter your credentials to access your overview.'}
               </p>
             </div>
 
